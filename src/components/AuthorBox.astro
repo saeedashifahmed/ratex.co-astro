@@ -1,0 +1,40 @@
+---
+import type { Author } from "../lib/types";
+
+export interface Props {
+    author: Author;
+}
+const { author } = Astro.props;
+---
+
+<div
+    class="flex items-start gap-5 p-6 rounded-2xl bg-surface-50 dark:bg-surface-800/50 border border-surface-100 dark:border-surface-800"
+>
+    {
+        author.avatar?.url && (
+            <img
+                src={author.avatar.url}
+                alt={author.name}
+                class="w-16 h-16 rounded-full ring-2 ring-surface-100 dark:ring-surface-700 flex-shrink-0"
+                loading="lazy"
+            />
+        )
+    }
+    <div>
+        <div
+            class="text-xs font-medium text-surface-400 dark:text-surface-500 uppercase tracking-wider mb-1"
+        >
+            Written by
+        </div>
+        <h3 class="text-lg font-bold text-surface-900 dark:text-white mb-2">
+            {author.name}
+        </h3>
+        {
+            author.description && (
+                <p class="text-sm text-surface-500 dark:text-surface-400 leading-relaxed">
+                    {author.description}
+                </p>
+            )
+        }
+    </div>
+</div>

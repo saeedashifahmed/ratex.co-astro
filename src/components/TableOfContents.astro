@@ -1,0 +1,119 @@
+---
+import type { TocItem } from "../lib/wordpress";
+
+export interface Props {
+    headings: TocItem[];
+}
+const { headings } = Astro.props;
+---
+
+{
+    headings.length > 0 && (
+        <aside class="hidden xl:block" aria-label="Table of Contents">
+            <div class="sticky top-24">
+                <div class="border border-surface-100 dark:border-surface-800 rounded-2xl p-5">
+                    <h4 class="text-xs font-semibold text-surface-400 dark:text-surface-500 uppercase tracking-wider mb-4">
+                        On this page
+                    </h4>
+                    <nav>
+                        <ul class="space-y-1" id="toc-list">
+                            {headings.map((heading) => (
+                                <li>
+                                    <a
+                                        href={`#${heading.id}`}
+                                        class:list={[
+                                            "block py-1.5 text-sm transition-colors duration-200 border-l-2 toc-link",
+                                            heading.level === 2
+                                                ? "pl-3 font-medium text-surface-600 dark:text-surface-400 border-transparent hover:text-primary-600 dark:hover:text-primary-400 hover:border-primary-500"
+                                                : "pl-6 text-surface-400 dark:text-surface-500 border-transparent hover:text-primary-600 dark:hover:text-primary-400 hover:border-primary-400",
+                                        ]}
+                                        data-heading-id={heading.id}
+                                    >
+                                        {heading.text}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </nav>
+                </div>
+            </div>
+        </aside>
+    )
+}
+
+<script>
+    // Intersection Observer for active TOC highlighting
+    document.addEventListener("DOMContentLoaded", () => {
+        const tocLinks = document.querySelectorAll(
+            ".toc-link",
+        ) as NodeListOf<HTMLAnchorElement>;
+        if (tocLinks.length === 0) return;
+
+        const headingIds = Array.from(tocLinks).map(
+            (link) => link.dataset.headingId,
+        );
+        const headingElements = headingIds
+            .map((id) => document.getElementById(id!))
+            .filter(Boolean) as HTMLElement[];
+
+        if (headingElements.length === 0) return;
+
+        const setActive = (id: string) => {
+            tocLinks.forEach((link) => {
+                if (link.dataset.headingId === id) {
+                    link.classList.remove(
+                        "text-surface-600",
+                        "dark:text-surface-400",
+                        "text-surface-400",
+                        "dark:text-surface-500",
+                        "border-transparent",
+                    );
+                    link.classList.add(
+                        "text-primary-600",
+                        "dark:text-primary-400",
+                        "border-primary-500",
+                        "font-semibold",
+                    );
+                } else {
+                    link.classList.remove(
+                        "text-primary-600",
+                        "dark:text-primary-400",
+                        "border-primary-500",
+                        "font-semibold",
+                    );
+                    link.classList.add("border-transparent");
+                    // Restore original classes
+                    const isH3 = link.classList.contains("pl-6");
+                    if (isH3) {
+                        link.classList.add(
+                            "text-surface-400",
+                            "dark:text-surface-500",
+                        );
+                    } else {
+                        link.classList.add(
+                            "text-surface-600",
+                            "dark:text-surface-400",
+                        );
+                    }
+                }
+            });
+        };
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        setActive(entry.target.id);
+                        break;
+                    }
+                }
+            },
+            {
+                rootMargin: "-80px 0px -70% 0px",
+                threshold: 0,
+            },
+        );
+
+        headingElements.forEach((el) => observer.observe(el));
+    });
+</script>

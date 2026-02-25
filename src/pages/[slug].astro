@@ -1,0 +1,248 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
+import CategoryBadge from "../components/CategoryBadge.astro";
+import AuthorBox from "../components/AuthorBox.astro";
+import TableOfContents from "../components/TableOfContents.astro";
+import RelatedPosts from "../components/RelatedPosts.astro";
+import NewsletterSignup from "../components/NewsletterSignup.astro";
+import {
+    getAllPostSlugs,
+    getPostBySlug,
+    getRelatedPosts,
+    formatDate,
+    getReadingTime,
+    stripHtml,
+    extractHeadings,
+    addHeadingIds,
+} from "../lib/wordpress";
+import type { Post } from "../lib/types";
+
+export async function getStaticPaths() {
+    const slugs = await getAllPostSlugs();
+    return slugs.map(({ slug }) => ({ params: { slug } }));
+}
+
+const { slug } = Astro.params;
+const post = await getPostBySlug(slug as string);
+
+if (!post) {
+    return Astro.redirect("/404");
+}
+
+const readingTime = getReadingTime(post.content);
+const contentWithIds = addHeadingIds(post.content);
+const headings = extractHeadings(contentWithIds);
+const primaryCategory = post.categories.nodes[0];
+const relatedPosts = primaryCategory
+    ? await getRelatedPosts(primaryCategory.slug, post.slug, 3)
+    : [];
+const excerptText = stripHtml(post.excerpt || "");
+const siteUrl = import.meta.env.SITE_URL || "https://ratex.co";
+
+// JSON-LD Structured Data
+const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title,
+    description: excerptText,
+    image: post.featuredImage?.node?.sourceUrl || "",
+    datePublished: post.date,
+    dateModified: post.modified || post.date,
+    author: {
+        "@type": "Person",
+        name: post.author.node.name,
+    },
+    publisher: {
+        "@type": "Organization",
+        name: "RateX",
+        logo: {
+            "@type": "ImageObject",
+            url: `${siteUrl}/favicon.svg`,
+        },
+    },
+    mainEntityOfPage: {
+        "@type": "WebPage",
+        "@id": `${siteUrl}/${post.slug}`,
+    },
+};
+
+const breadcrumbs = [
+    ...(primaryCategory
+        ? [
+              {
+                  label: primaryCategory.name,
+                  href: `/category/${primaryCategory.slug}`,
+              },
+          ]
+        : []),
+    { label: post.title },
+];
+---
+
+<BaseLayout
+    title={post.title}
+    description={excerptText}
+    ogImage={post.featuredImage?.node?.sourceUrl}
+    ogType="article"
+    publishedTime={post.date}
+    modifiedTime={post.modified}
+    authorName={post.author.node.name}
+    articleSection={primaryCategory?.name}
+>
+    <!-- JSON-LD -->
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+    <article class="pt-24 pb-16">
+        <div class="container-wide">
+            <!-- Breadcrumbs -->
+            <div class="max-w-4xl mx-auto xl:mx-0 xl:max-w-none xl:px-0">
+                <Breadcrumbs items={breadcrumbs} />
+            </div>
+
+            <div class="flex gap-12">
+                <!-- Main Content Area -->
+                <div class="flex-1 max-w-3xl mx-auto xl:mx-0">
+                    <!-- Post Header -->
+                    <header class="mb-10">
+                        <!-- Categories -->
+                        <div class="flex items-center gap-2 mb-4">
+                            {
+                                post.categories.nodes.map((cat) => (
+                                    <CategoryBadge
+                                        category={cat}
+                                        size="md"
+                                        linked
+                                    />
+                                ))
+                            }
+                        </div>
+
+                        <!-- Title -->
+                        <h1
+                            class="text-3xl md:text-4xl lg:text-[2.75rem] font-extrabold text-surface-900 dark:text-white leading-tight tracking-tight mb-5"
+                        >
+                            {post.title}
+                        </h1>
+
+                        <!-- Meta -->
+                        <div
+                            class="flex flex-wrap items-center gap-4 text-sm text-surface-500 dark:text-surface-400"
+                        >
+                            <div class="flex items-center gap-2">
+                                {
+                                    post.author.node.avatar?.url && (
+                                        <img
+                                            src={post.author.node.avatar.url}
+                                            alt={post.author.node.name}
+                                            class="w-8 h-8 rounded-full"
+                                        />
+                                    )
+                                }
+                                <span
+                                    class="font-medium text-surface-700 dark:text-surface-200"
+                                    >{post.author.node.name}</span
+                                >
+                            </div>
+                            <span
+                                class="w-1 h-1 rounded-full bg-surface-300 dark:bg-surface-600"
+                            ></span>
+                            <time datetime={post.date}>
+                                {formatDate(post.date)}
+                            </time>
+                            <span
+                                class="w-1 h-1 rounded-full bg-surface-300 dark:bg-surface-600"
+                            ></span>
+                            <span>{readingTime} min read</span>
+                        </div>
+                    </header>
+
+                    <!-- Featured Image -->
+                    {
+                        post.featuredImage?.node && (
+                            <figure class="mb-10 -mx-4 sm:mx-0">
+                                <img
+                                    src={post.featuredImage.node.sourceUrl}
+                                    alt={
+                                        post.featuredImage.node.altText ||
+                                        post.title
+                                    }
+                                    class="w-full rounded-none sm:rounded-2xl aspect-[16/9] object-cover"
+                                    loading="eager"
+                                />
+                            </figure>
+                        )
+                    }
+
+                    <!-- Article Content -->
+                    <div
+                        class="prose prose-lg dark:prose-invert prose-content max-w-none
+                   prose-headings:font-bold prose-headings:tracking-tight
+                   prose-p:text-surface-600 dark:prose-p:text-surface-300
+                   prose-a:text-primary-600 dark:prose-a:text-primary-400
+                   prose-img:rounded-xl prose-img:shadow-sm"
+                        set:html={contentWithIds}
+                    />
+
+                    <!-- Tags -->
+                    {
+                        post.tags && post.tags.nodes.length > 0 && (
+                            <div class="mt-10 pt-6 border-t border-surface-100 dark:border-surface-800">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-medium text-surface-500 dark:text-surface-400 mr-1">
+                                        Tags:
+                                    </span>
+                                    {post.tags.nodes.map((tag) => (
+                                        <span class="px-3 py-1 text-xs font-medium rounded-full bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300">
+                                            {tag.name}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )
+                    }
+
+                    <!-- Author Box -->
+                    <div class="mt-10">
+                        <AuthorBox author={post.author.node} />
+                    </div>
+
+                    <!-- Related Posts -->
+                    <RelatedPosts posts={relatedPosts} />
+                </div>
+
+                <!-- Sidebar: Table of Contents -->
+                <div class="hidden xl:block w-64 flex-shrink-0">
+                    <TableOfContents headings={headings} />
+                </div>
+            </div>
+        </div>
+    </article>
+
+    <!-- Newsletter -->
+    <NewsletterSignup />
+</BaseLayout>
+
+<script>
+    // Add copy buttons to code blocks
+    document.querySelectorAll("pre").forEach((pre) => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "code-block-wrapper";
+        pre.parentNode?.insertBefore(wrapper, pre);
+        wrapper.appendChild(pre);
+
+        const btn = document.createElement("button");
+        btn.className = "copy-button";
+        btn.textContent = "Copy";
+        btn.addEventListener("click", async () => {
+            const code =
+                pre.querySelector("code")?.textContent || pre.textContent || "";
+            await navigator.clipboard.writeText(code);
+            btn.textContent = "Copied!";
+            setTimeout(() => {
+                btn.textContent = "Copy";
+            }, 2000);
+        });
+        wrapper.appendChild(btn);
+    });
+</script>

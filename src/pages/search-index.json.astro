@@ -1,0 +1,19 @@
+---
+// Generate search index JSON at build time
+import { getAllPosts, stripHtml } from "../lib/wordpress";
+
+const postsData = await getAllPosts(200);
+const searchIndex = postsData.posts.nodes.map((post) => ({
+    title: post.title,
+    slug: post.slug,
+    excerpt: stripHtml(post.excerpt || "").slice(0, 200),
+    content: stripHtml(post.content || "").slice(0, 500),
+    date: post.date,
+    categories: post.categories.nodes.map((c) => c.name),
+    image: post.featuredImage?.node?.sourceUrl || "",
+}));
+
+const json = JSON.stringify(searchIndex);
+---
+
+<Fragment set:html={json} />
